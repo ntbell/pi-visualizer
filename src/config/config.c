@@ -26,6 +26,8 @@ void config_defaults(vis_config *c)
     c->display.area[2] = c->display.area[3] = 1.0f;
     c->display.fps = 60;
     c->display.brightness = 1.0f;
+    for (int m = 0; m < MODE_COUNT; m++)
+        c->display.render_scale[m] = 1.0f;
 
     snprintf(c->audio.device, sizeof c->audio.device, "auto");
     dsp_config d = dsp_config_default();
@@ -196,6 +198,17 @@ static int apply_display(jctx *x, vis_config *c, const cJSON *o)
         if (!cJSON_IsNumber(f) || (f->valuedouble != 30 && f->valuedouble != 60))
             FAIL(x, "fps must be 30 or 60");
         c->display.fps = (int)f->valuedouble;
+    }
+    const cJSON *rs = cJSON_GetObjectItemCaseSensitive(o, "render_scale");
+    if (rs) {
+        if (!cJSON_IsObject(rs)) FAIL(x, "render_scale must map mode names to 0.4..1");
+        const cJSON *e;
+        cJSON_ArrayForEach(e, rs) {
+            int mi = mode_index(e->string);
+            if (mi < 0) continue;
+            if (!cJSON_IsNumber(e)) FAIL(x, "render_scale values must be numbers");
+            c->display.render_scale[mi] = clampf((float)e->valuedouble, 0.4f, 1.0f);
+        }
     }
     const cJSON *a = cJSON_GetObjectItemCaseSensitive(o, "area");
     if (a) {
@@ -465,6 +478,9 @@ cJSON *config_to_json(const vis_config *c)
     cJSON_AddNumberToObject(d, "fps", c->display.fps);
     cJSON_AddNumberToObject(d, "brightness", c->display.brightness);
     cJSON_AddBoolToObject(d, "test_pattern", c->display.test_pattern);
+    cJSON *rsj = cJSON_AddObjectToObject(d, "render_scale");
+    for (int m = 0; m < MODE_COUNT; m++)
+        cJSON_AddNumberToObject(rsj, MODES[m].id, roundf(c->display.render_scale[m] * 1000) / 1000);
 
     cJSON *a = cJSON_AddObjectToObject(j, "audio");
     cJSON_AddStringToObject(a, "device", c->audio.device);

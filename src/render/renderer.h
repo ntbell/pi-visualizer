@@ -37,6 +37,9 @@ typedef struct render_ctx {
     uint8_t lut[256 * 3];       /* current palette on the CPU (particles etc.) */
     float bright;               /* brightness × idle dim */
     int new_audio;              /* a new analysis frame arrived since last draw */
+    GLuint target_fbo;          /* where "the screen" is for this mode: 0, or the scale-down target */
+    int target_w, target_h;
+    float pixel_scale;          /* render pixels per screen pixel (render_scale); size sprites and lines by it */
 } render_ctx;
 
 /* Bind a program, set common uniforms and textures (units 0-2) for drawing
@@ -46,7 +49,7 @@ void rc_use(const render_ctx *rc, const vis_prog *p);
 void rc_use_offscreen(const render_ctx *rc, const vis_prog *p, int w, int h);
 /* Transform for a sub-rectangle of the whole logical screen (x, y from top-left). */
 void rc_rect_xform(const render_ctx *rc, const float rect[4], float xm[4], float xt[2]);
-/* Bind the screen framebuffer and viewport. */
+/* Bind the mode's output (the screen, or the scale-down target) and its viewport. */
 void rc_bind_screen(const render_ctx *rc);
 /* Mode parameter by key (schema default if unknown). */
 float rc_param(const render_ctx *rc, int mode, const char *key);

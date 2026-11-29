@@ -33,6 +33,7 @@ typedef struct {
         int fps;                /* 30 or 60 */
         float brightness;       /* 0..1 overall dimmer */
         int test_pattern;       /* framing grid instead of the mode */
+        float render_scale[MODE_COUNT];   /* 1 = native; lower renders smaller and scales up (PLAN.md §9) */
     } display;
     struct {
         char device[64];        /* "auto" or an ALSA device name */

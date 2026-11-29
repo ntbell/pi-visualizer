@@ -66,8 +66,14 @@ arecord -D plughw:0 -c 2 -f S32_LE -r 48000 -d 5 /tmp/test.wav   # record 5 s
 journalctl -u vis -n 50                       # the visualizer's log
 ```
 
-Then tune in **Audio**: raise *Input gain* if the visuals barely move, raise *Silence below* if
-the visuals twitch in a quiet room.
+Then calibrate in **Audio → Microphone check**, with the frame in its usual spot:
+
+1. **Measure quiet room**: no music, no talking, 5 seconds. Sets the silence threshold just
+   above your room's noise, so the visuals rest when it's quiet.
+2. **Check with music**: play music at your usual volume for 10 seconds. It tells you whether
+   the music is comfortably above the threshold, too quiet, or loud enough to distort.
+
+The level meter shows the live input in dB with a marker at the silence threshold.
 
 ## 6. Line the panel up in the frame
 
@@ -90,4 +96,4 @@ frame hangs in portrait.
 | Black panel | `journalctl -u vis -n 50`. "not offered by the panel" means the panel doesn't list 1920×1080@60; set the right mode in `/var/lib/vis/config.json` (`display.width/height/refresh_hz`) and `video=` in `/boot/firmware/cmdline.txt`. |
 | `vis.local` doesn't open | Some Android phones don't resolve `.local`; use the Pi's IP address instead (shown in your router's device list). |
 | Visuals freeze when uploading big videos | Conversion runs at the lowest priority, but the Zero 2 W only has 512 MB of RAM. Upload H.264 MP4 at 1080p30 or smaller to skip conversion entirely. |
-| Stutter in Feedback tunnel or Video FX | See PLAN.md §9: drop that mode to 30 fps in **Display → Frame rate**. |
+| Stutter in Feedback tunnel or Video FX | In **Display**, lower **Render resolution** for that mode (2/3 = 720p) or set **Frame rate** to 30 fps. See PLAN.md §9. |

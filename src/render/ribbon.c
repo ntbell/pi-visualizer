@@ -30,7 +30,7 @@ void ribbon_draw(ribbon *rb, const render_ctx *rc, const float *pts, int n, floa
     if (n < 2) return;
     if (n > RIBBON_MAX_POINTS) n = RIBBON_MAX_POINTS;
     /* Work in pixels so the width is uniform regardless of the area's aspect. */
-    float sx = (float)rc->log_w, sy = (float)rc->log_h, hw = width * 0.5f;
+    float sx = (float)rc->log_w, sy = (float)rc->log_h, hw = width * 0.5f * rc->pixel_scale;
     float *v = rb->verts;
     for (int i = 0; i < n; i++) {
         int a = i > 0 ? i - 1 : i, b = i < n - 1 ? i + 1 : i;

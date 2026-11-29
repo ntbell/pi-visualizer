@@ -124,7 +124,7 @@ function renderModes() {
   box.replaceChildren(...S.schema.modes.map(m =>
     h('button', {
       class: 'card', 'aria-pressed': String(m.id === S.config.mode),
-      onclick: () => { patch({ mode: m.id }, true); renderModes(); renderModeDetail(); renderEffects(); },
+      onclick: () => { patch({ mode: m.id }, true); renderModes(); renderModeDetail(); renderEffects(); renderDisplay(); },
     }, h('b', {}, m.name), h('span', {}, m.desc))));
   renderModeDetail();
 }
@@ -505,6 +505,11 @@ function renderDisplay() {
     toggle('Mirror top/bottom', d.flip_y, v => set({ flip_y: v }, true)),
     slider('Brightness', d.brightness, 0.05, 1, 0.05, v => set({ brightness: v })),
     choice('Frame rate', d.fps, [[60, '60 fps (smoothest)'], [30, '30 fps (lighter on the Pi)']], v => set({ fps: Number(v) }, true)),
+    choice(`Render resolution (${modeInfo(S.config.mode).name})`, String(d.render_scale[S.config.mode]),
+      [['1', 'Full (sharpest)'], ['0.75', '75%'], ['0.667', '2/3 (720p on a 1080p panel)'], ['0.5', '50% (lightest)']]
+        .concat(['1', '0.75', '0.667', '0.5'].includes(String(d.render_scale[S.config.mode])) ? [] : [[String(d.render_scale[S.config.mode]), `${Math.round(d.render_scale[S.config.mode] * 100)}%`]]),
+      v => set({ render_scale: { [S.config.mode]: Number(v) } }, true),
+      'If this mode stutters on the Pi, draw it smaller and scale it up. Each mode remembers its own setting; the clock and text stay sharp.'),
     slider('Area left', area[0], 0, 0.9, 0.01, v => setArea(0, v)),
     slider('Area top', area[1], 0, 0.9, 0.01, v => setArea(1, v)),
     slider('Area width', area[2], 0.05, 1, 0.01, v => setArea(2, v)),
@@ -513,9 +518,93 @@ function renderDisplay() {
     slider('Dim after', S.config.idle.after_s, 5, 3600, 5, v => patch({ idle: { after_s: v } }), ' s'));
 }
 
+// ------------------------------------------------------- mic calibration --
+
+const levelListeners = new Set();
+
+// Collect input levels (dBFS) from the live stream for `seconds`.
+function collectLevels(seconds, onTick) {
+  return new Promise(resolve => {
+    const vals = [];
+    const t0 = performance.now();
+    const fn = db => {
+      vals.push(db);
+      const done = (performance.now() - t0) / 1000;
+      if (onTick) onTick(Math.min(1, done / seconds));
+      if (done >= seconds) { levelListeners.delete(fn); resolve(vals); }
+    };
+    levelListeners.add(fn);
+    setTimeout(() => { if (levelListeners.delete(fn)) resolve(vals); }, seconds * 1000 + 3000);
+  });
+}
+
+const pct = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))];
+
+function renderMicCheck() {
+  const box = $('#mic-check');
+  const meterFill = h('i'), marker = h('b', { title: 'Silence threshold' });
+  const meter = h('div', { class: 'meter' }, meterFill, marker);
+  const reading = h('span', { class: 'reading' }, '—');
+  const result = h('p', { class: 'hint', id: 'mic-result' }, 'Use these once the frame is on the wall, in its usual spot.');
+  const quiet = h('button', { class: 'ghost' }, 'Measure quiet room (5 s)');
+  const music = h('button', { class: 'ghost' }, 'Check with music (10 s)');
+  box.replaceChildren(h('div', { class: 'form' },
+    h('div', { class: 'row' }, h('span', {}, 'Mic level'), meter, reading),
+    h('div', { class: 'buttons' }, quiet, music), result));
+
+  const pos = db => Math.max(0, Math.min(100, db + 100)) + '%';
+  const placeMarker = () => { marker.style.left = pos(S.config.audio.noise_floor_db); };
+  placeMarker();
+  const live = (db, silent) => {
+    if (!document.body.contains(meter)) { levelListeners.delete(live); return; }
+    meterFill.style.width = pos(db);
+    meterFill.classList.toggle('quiet', silent);
+    reading.textContent = `${db.toFixed(0)} dB`;
+  };
+  levelListeners.add(live);
+
+  const busy = (b, on) => { quiet.disabled = music.disabled = on; if (on) b.dataset.label = b.textContent; else b.textContent = b.dataset.label; };
+  quiet.onclick = async () => {
+    busy(quiet, true);
+    result.textContent = 'Keep the room quiet (no music, no talking)…';
+    const vals = await collectLevels(5, p => (quiet.textContent = `Listening… ${Math.round(p * 100)}%`));
+    busy(quiet, false);
+    if (vals.length < 10) { result.textContent = 'No signal from the visualizer. Is the dashboard connected?'; return; }
+    vals.sort((a, b) => a - b);
+    const noise = pct(vals, 0.9);
+    if (noise > -40) {
+      result.textContent = `That's loud for a quiet room (about ${noise.toFixed(0)} dB). Was music or talking going on? Nothing changed; try again when it's quiet.`;
+      return;
+    }
+    const floor = Math.max(-100, Math.min(-20, Math.round(noise + 4)));
+    patch({ audio: { noise_floor_db: floor } }, true);
+    placeMarker();
+    renderAudio();
+    $('#mic-result').textContent = `Room noise is about ${noise.toFixed(0)} dB. Silence threshold set to ${floor} dB, so the visuals rest when it's quiet.`;
+  };
+  music.onclick = async () => {
+    busy(music, true);
+    result.textContent = 'Play music at your usual listening volume…';
+    const vals = await collectLevels(10, p => (music.textContent = `Listening… ${Math.round(p * 100)}%`));
+    busy(music, false);
+    if (vals.length < 10) { result.textContent = 'No signal from the visualizer. Is the dashboard connected?'; return; }
+    vals.sort((a, b) => a - b);
+    const typical = pct(vals, 0.5), loud = pct(vals, 0.98);
+    const sep = typical - S.config.audio.noise_floor_db;
+    let msg;
+    if (loud > -3) msg = `Very loud (peaks near ${loud.toFixed(0)} dB): the mic may distort. Lower Input gain by about ${Math.ceil(loud + 6)} dB.`;
+    else if (sep >= 20) msg = `Great: music sits about ${sep.toFixed(0)} dB above the silence threshold.`;
+    else if (sep >= 10) msg = `Works, but music is only ${sep.toFixed(0)} dB above the silence threshold. Play a bit louder or move the mic closer to the speakers for livelier visuals.`;
+    else if (sep > 0) msg = `Music is barely above the silence threshold (${sep.toFixed(0)} dB). Move the mic closer, play louder, or run "Measure quiet room" again in a quieter moment.`;
+    else msg = `Music isn't reaching the mic above the room noise. Check the mic wiring and Mic channel, then try again.`;
+    result.textContent = msg;
+  };
+}
+
 function renderAudio() {
   const a = S.config.audio;
   const set = (p, now) => patch({ audio: p }, now);
+  renderMicCheck();
   $('#audio-form').replaceChildren(
     slider('Input gain', a.gain_db, -20, 40, 1, v => set({ gain_db: v }), ' dB', 'Raise if the visuals barely move; lower if everything is pinned.'),
     slider('Silence below', a.noise_floor_db, -100, -20, 1, v => set({ noise_floor_db: v }), ' dB', 'Sounds quieter than this count as silence.'),
@@ -596,7 +685,15 @@ function setupSpectrum() {
   const connect = () => {
     const ws = new WebSocket(`ws://${location.host}/ws`);
     ws.binaryType = 'arraybuffer';
-    ws.onmessage = e => { last = new Uint8Array(e.data); requestAnimationFrame(draw); };
+    ws.onmessage = e => {
+      last = new Uint8Array(e.data);
+      const nb = last[0];
+      if (last.length >= nb + 11) {
+        const db = last[nb + 10] - 100, silent = !!last[nb + 9];
+        levelListeners.forEach(fn => fn(db, silent));
+      }
+      requestAnimationFrame(draw);
+    };
     ws.onclose = () => { last = null; draw(); setTimeout(connect, 2000); };
   };
   connect();

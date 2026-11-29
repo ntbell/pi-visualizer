@@ -143,8 +143,8 @@ void rc_use_offscreen(const render_ctx *rc, const vis_prog *p, int w, int h)
 
 void rc_bind_screen(const render_ctx *rc)
 {
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glViewport(0, 0, rc->fb_w, rc->fb_h);
+    glBindFramebuffer(GL_FRAMEBUFFER, rc->target_fbo);
+    glViewport(0, 0, rc->target_w, rc->target_h);
 }
 
 float rc_param(const render_ctx *rc, int mode, const char *key)
@@ -158,7 +158,8 @@ float rc_param(const render_ctx *rc, int mode, const char *key)
 struct renderer {
     struct media_lib *media;
     GLuint bands_tex, wave_tex, palette_tex, font_tex, text_tex;
-    vis_prog text_prog, test_prog;
+    vis_prog text_prog, test_prog, blit_prog;
+    render_target scaled;       /* scale-down target when a mode's render_scale < 1 */
 
     int mode;                   /* currently initialized mode, -1 none */
     void *mode_state;
@@ -222,7 +223,8 @@ renderer *renderer_create(struct media_lib *media)
     free(atlas);
 
     if (prog_build(&r->text_prog, "text", shader_common_vert, shader_text_frag, NULL) ||
-        prog_build(&r->test_prog, "testpattern", shader_common_vert, shader_testpattern_frag, NULL)) {
+        prog_build(&r->test_prog, "testpattern", shader_common_vert, shader_testpattern_frag, NULL) ||
+        prog_build(&r->blit_prog, "blit", shader_common_vert, shader_blit_frag, NULL)) {
         renderer_destroy(r);
         return NULL;
     }
@@ -405,6 +407,10 @@ void renderer_frame(renderer *r, const vis_config *cfg, const audio_frame *af,
     rc.bands_tex = r->bands_tex;
     rc.wave_tex = r->wave_tex;
     rc.palette_tex = r->palette_tex;
+    rc.target_fbo = 0;
+    rc.target_w = fb_w;
+    rc.target_h = fb_h;
+    rc.pixel_scale = 1.0f;
 
     rc.new_audio = af->seq != r->last_seq;
     if (rc.new_audio) {
@@ -438,20 +444,57 @@ void renderer_frame(renderer *r, const vis_config *cfg, const audio_frame *af,
         rc_use(&rc, &r->test_prog);
         quad_draw();
     } else {
+        /* Render scale (PLAN.md §9): a mode set below 1 draws into a smaller
+         * offscreen target that is then scaled up into its area. */
+        float scale = cfg->display.render_scale[cfg->mode];
+        render_ctx mrc = rc;
+        if (scale < 0.999f) {
+            int sw = (int)lroundf(rc.log_w * scale), sh = (int)lroundf(rc.log_h * scale);
+            if (sw < 16) sw = 16;
+            if (sh < 16) sh = 16;
+            if (r->scaled.w != sw || r->scaled.h != sh) {
+                rt_free(&r->scaled);
+                if (rt_create(&r->scaled, sw, sh) != 0) scale = 1.0f;
+            }
+            if (scale < 0.999f) {
+                mrc.log_w = sw;
+                mrc.log_h = sh;
+                mrc.xm[0] = 2; mrc.xm[1] = 0; mrc.xm[2] = 0; mrc.xm[3] = 2;
+                mrc.xt[0] = -1; mrc.xt[1] = -1;
+                mrc.target_fbo = r->scaled.fbo;
+                mrc.target_w = sw;
+                mrc.target_h = sh;
+                mrc.pixel_scale = scale;
+                rc_bind_screen(&mrc);
+                glClear(GL_COLOR_BUFFER_BIT);
+            }
+        } else if (r->scaled.fbo) {
+            rt_free(&r->scaled);
+        }
+
         if (cfg->mode != r->mode) {
             if (r->mode >= 0 && MODE_IMPLS[r->mode]->destroy)
                 MODE_IMPLS[r->mode]->destroy(r->mode_state);
             r->mode_state = NULL;
             r->mode = cfg->mode;
-            r->mode_failed = MODE_IMPLS[r->mode]->init(&r->mode_state, &rc) != 0;
+            r->mode_failed = MODE_IMPLS[r->mode]->init(&r->mode_state, &mrc) != 0;
             if (r->mode_failed)
                 fprintf(stderr, "render: mode %s failed to start\n", MODES[r->mode].id);
             else
                 fprintf(stderr, "render: mode %s\n", MODES[r->mode].id);
         }
         if (!r->mode_failed) {
-            MODE_IMPLS[r->mode]->draw(r->mode_state, &rc);
+            MODE_IMPLS[r->mode]->draw(r->mode_state, &mrc);
             rc_bind_screen(&rc);
+            if (mrc.target_fbo) {
+                render_ctx brc = rc;
+                brc.bright = 1.0f;      /* the mode already applied brightness */
+                rc_use(&brc, &r->blit_prog);
+                glActiveTexture(GL_TEXTURE3);
+                glBindTexture(GL_TEXTURE_2D, r->scaled.tex);
+                glUniform1i(prog_u(&r->blit_prog, "u_tex"), 3);
+                quad_draw();
+            }
         }
     }
 
@@ -465,6 +508,8 @@ void renderer_destroy(renderer *r)
         MODE_IMPLS[r->mode]->destroy(r->mode_state);
     prog_free(&r->text_prog);
     prog_free(&r->test_prog);
+    prog_free(&r->blit_prog);
+    rt_free(&r->scaled);
     GLuint t[] = { r->bands_tex, r->wave_tex, r->palette_tex, r->font_tex, r->text_tex };
     glDeleteTextures(5, t);
     free(r);

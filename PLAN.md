@@ -262,8 +262,10 @@ does fixed work per hop.
 > 2. Merge effect passes further and simplify shaders.
 > 3. Drop that mode to 30 fps.
 >
-> Internal resolution will be a per-mode config value from the start, so this is a
-> setting change rather than a redesign.
+> Internal resolution is a per-mode setting (**Display → Render resolution**, stored as
+> `display.render_scale`), so this is a setting change rather than a redesign. It is
+> implemented as an offscreen render plus one upscaling pass; moving the upscale onto a
+> scaled KMS plane (free on the HVS) is a possible later optimization if that pass matters.
 
 **Other risks**
 - **dmabuf → EGL import** on the `vc4` driver has quirks for some formats; the YUV upload
@@ -348,7 +350,10 @@ maintaining a cross-compile toolchain. (Cross-compiling can be added later if bu
 
 ## 13. Milestones
 
-**Status (2026-11-28):** all code that doesn't need the hardware is written and tested on the
+**CI:** every push builds the Pi binary on GitHub's ARM64 Linux runners (same packages as
+`deploy/install.sh`), checks it links the Pi libraries, and runs all tests there and on macOS.
+
+**Status (2026-11-29):** all code that doesn't need the hardware is written and tested on the
 Mac (unit + integration tests, every mode rendered and checked). The Pi backends for
 milestones 3, 4 and 8 (KMS/EGL display, ALSA capture, V4L2 decode) and the install script
 are written and compile-checked against Debian arm64 headers (`make check-pi`), but have

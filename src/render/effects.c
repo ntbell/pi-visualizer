@@ -177,7 +177,7 @@ static void bokeh_spawn(fx_renderer *fx, const vis_config *c, float px_scale)
 
 static void bokeh_draw(fx_renderer *fx, render_ctx *rc, float strength, float drive)
 {
-    float px_scale = (float)rc->fb_h / 1080.0f;
+    float px_scale = (float)rc->fb_h / 1080.0f * rc->pixel_scale;
     const audio_frame *f = rc->af;
     /* A gentle steady trickle that grows with loudness, plus a few on each hi-hat. */
     fx->debt += rc->dt * strength * 5.0f * (0.3f + f->level);

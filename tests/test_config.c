@@ -153,6 +153,26 @@ static void test_presets_and_protect(void)
     cJSON_Delete(out);
 }
 
+static void test_render_scale(void)
+{
+    vis_config c;
+    config_defaults(&c);
+    for (int m = 0; m < MODE_COUNT; m++)
+        CHECK(c.display.render_scale[m] == 1.0f, "%s renders at full size by default", MODES[m].id);
+    const char *err = NULL;
+    CHECK(patch(&c, "{\"display\":{\"render_scale\":{\"tunnel\":0.5,\"bars\":0.1,\"nope\":0.5}}}", &err) == 0,
+          "render_scale accepted (%s)", err ? err : "");
+    CHECK(c.display.render_scale[MODE_TUNNEL] == 0.5f, "tunnel at 50%%");
+    CHECK(c.display.render_scale[MODE_BARS] == 0.4f, "too small clamps to 40%%");
+    CHECK(c.display.render_scale[MODE_SCOPE] == 1.0f, "other modes untouched");
+    CHECK(patch(&c, "{\"display\":{\"render_scale\":{\"tunnel\":\"half\"}}}", &err) == -1, "non-number rejected");
+    cJSON *out = config_to_json(&c);
+    vis_config d;
+    config_defaults(&d);
+    CHECK(config_apply_json(&d, out, &err) == 0 && d.display.render_scale[MODE_TUNNEL] == 0.5f, "round-trips");
+    cJSON_Delete(out);
+}
+
 int main(void)
 {
     RUN(test_defaults_valid);
@@ -160,5 +180,6 @@ int main(void)
     RUN(test_validation);
     RUN(test_file);
     RUN(test_presets_and_protect);
+    RUN(test_render_scale);
     return TEST_SUMMARY();
 }

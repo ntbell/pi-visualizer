@@ -189,6 +189,8 @@ static void test_agc_quiet_and_loud(void)
         run(d, &c, sig_sine, &s, 2.0, &pos, w, keep_last, &lc);
         peak[k] = lc.last.bands[argmax(lc.last.bands, lc.last.num_bands)];
         CHECK(!lc.last.silent, "amp %.3f not silent", amps[k]);
+        float expect = 20.0f * log10f(amps[k] / sqrtf(2.0f));
+        CHECK(fabsf(lc.last.rms_db - expect) < 1.0f, "rms_db %.1f vs expected %.1f dBFS", lc.last.rms_db, expect);
         free(w);
         dsp_destroy(d);
     }

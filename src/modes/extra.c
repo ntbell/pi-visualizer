@@ -175,7 +175,7 @@ static void particles_draw(void *st, render_ctx *rc)
     float gravity = rc_param(rc, MODE_PARTICLES, "gravity");
     int layout = (int)rc_param(rc, MODE_PARTICLES, "layout");
     float aspect = (float)rc->log_w / rc->log_h;
-    float px_scale = (float)rc->fb_h / 1080.0f * 1.6f;   /* sizes are tuned for 1080p */
+    float px_scale = (float)rc->fb_h / 1080.0f * 1.6f * rc->pixel_scale;   /* sizes are tuned for 1080p */
     float dt = rc->dt;
     s->spin += dt * 0.1f;
 

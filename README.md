@@ -1,12 +1,14 @@
 # pi-visualizer
 
+[![build](https://github.com/ntbell/pi-visualizer/actions/workflows/ci.yml/badge.svg)](https://github.com/ntbell/pi-visualizer/actions/workflows/ci.yml)
+
 A framed audio visualizer for the Raspberry Pi Zero 2 W: an I2S MEMS microphone feeds a
 custom C/OpenGL ES renderer that drives a 1080p HDMI panel, with a web dashboard at
 `http://vis.local` for modes, colors, effects and media.
 
 **Status:** everything that can be built without the hardware is done and tested on a Mac.
-The Pi-specific code (display, mic, hardware video decoding) compiles against Raspberry Pi
-OS headers but has **not yet run on a Pi**. See [PLAN.md](PLAN.md) for the plan and
+The Pi-specific code (display, mic, hardware video decoding) builds, links and passes the
+tests on ARM64 Linux in CI on every push, but has **not yet run on a Pi**. See [PLAN.md](PLAN.md) for the plan and
 [docs/SETUP.md](docs/SETUP.md) to set one up.
 
 ## What it does
@@ -21,7 +23,9 @@ OS headers but has **not yet run on a Pi**. See [PLAN.md](PLAN.md) for the plan 
 - **Looks**: Portrait (made for a couple or family photo), Calm, Party, No effects. A
   **protect area** drawn over the faces keeps the distorting effects off them.
 - **Color palettes**: 8 built in, custom palettes, optional cycling over time or on beats
-- **Overlay** clock and text; rotation, mirroring and visualizer area; idle dimming
+- **Overlay** clock and text; rotation, mirroring and visualizer area; idle dimming;
+  per-mode render resolution for modes the Pi can't draw at full 1080p
+- **Mic check**: live input meter, one-tap quiet-room calibration and a music level check
 - **Dashboard** on the local network only: live spectrum, uploads (videos converted on the
   Pi if needed), every setting applied instantly
 

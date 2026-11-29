@@ -457,6 +457,8 @@ static void *ws_broadcast(void *arg)
         msg[len++] = (unsigned char)(f.level * 255.0f);
         msg[len++] = (unsigned char)(f.centroid * 255.0f);
         msg[len++] = (unsigned char)(f.silent ? 1 : 0);
+        float db = f.rms_db < -100 ? -100 : f.rms_db > 0 ? 0 : f.rms_db;   /* dBFS, sent as level + 100 */
+        msg[len++] = (unsigned char)(db + 100.0f + 0.5f);
 
         /* Holding ws_lock keeps a closing connection from being freed mid-write. */
         pthread_mutex_lock(&ws_lock);

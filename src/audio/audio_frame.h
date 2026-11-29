@@ -25,6 +25,7 @@ typedef struct {
     float    flux;                      /* overall spectral change this hop, 0..~1 */
     float    level;                     /* overall loudness, 0..1 relative to recent peak */
     int      silent;                    /* below the noise floor: visuals should rest */
+    float    rms_db;                    /* input level of the latest hop in dBFS, after gain (for calibration) */
 
     float    wave[VIS_WAVE_LEN];        /* latest samples, normalized to about -1..1 */
 } audio_frame;

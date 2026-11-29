@@ -302,4 +302,5 @@ void dsp_process(vis_dsp *d, const float *window, audio_frame *out)
     out->flux = clampf(total_flux / nb * 4.0f, 0.0f, 1.0f);
     out->level = silent ? 0.0f : clampf((rms_db - (d->rms_ref_db - 30.0f)) / 30.0f, 0.0f, 1.0f);
     out->silent = silent;
+    out->rms_db = rms_db;
 }

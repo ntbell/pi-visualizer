@@ -7,7 +7,7 @@
  *   DELETE /api/media/<id>           delete (and remove from settings)
  *   GET    /api/media/<id>/thumb     thumbnail JPEG
  *   GET    /api/status               live status
- *   WS     /ws                       live spectrum, ~15 fps, binary
+ *   WS     /ws                       live spectrum + input level, ~15 fps, binary
  * Every request passes the LAN-only checks in access.c first. */
 #ifndef VIS_WEB_H
 #define VIS_WEB_H

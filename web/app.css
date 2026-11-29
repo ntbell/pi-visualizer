@@ -122,6 +122,13 @@ progress { width: 100%; height: 6px; accent-color: var(--accent-2); }
 .protect-rect { position: absolute; border: 2px dashed #fff; background: rgba(139,123,255,.18); border-radius: 8px; cursor: move; box-shadow: 0 0 0 9999px rgba(0,0,0,.35); }
 .protect-rect span { position: absolute; top: 4px; left: 6px; font-size: 11px; color: #fff; text-shadow: 0 1px 2px #000; }
 
+.meter { position: relative; height: 12px; border-radius: 999px; background: var(--panel-2); overflow: visible; }
+.meter i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 999px; background: linear-gradient(90deg, var(--accent-2), var(--accent)); transition: width .06s linear; }
+.meter i.quiet { background: var(--line); }
+.meter b { position: absolute; top: -4px; bottom: -4px; width: 2px; background: #fff; border-radius: 1px; }
+.reading { min-width: 4em; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
+.buttons button:disabled { opacity: .6; cursor: default; }
+
 .detail { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; background: var(--panel); border-radius: var(--radius); padding: 12px 14px; margin: 0; font-size: 13px; }
 .detail dt { color: var(--muted); }
 .detail dd { margin: 0; font-variant-numeric: tabular-nums; }
