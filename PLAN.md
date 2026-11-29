@@ -16,7 +16,7 @@ a web dashboard at `http://vis.local`.
 | Render resolution | **Native 1080p** to start. See §9 risk note on fill rate and the planned fallback. |
 | Audio input | One I2S MEMS mic, **mono**. |
 | Language | **C11**, custom renderer. No mpv, GStreamer or ffmpeg in the runtime path. |
-| Network | Dashboard open to anyone on the local network, no password, no Wi-Fi fallback/hotspot. Visuals must run with or without Wi-Fi. |
+| Network | Dashboard open to anyone on the local network, no password, no Wi-Fi fallback/hotspot. Visuals must run with or without Wi-Fi. **The Pi must be reachable only from the local network** (see §8.1). |
 | Dev workflow | A Mac backend for development and testing only; it is never built or installed on the Pi. |
 
 ### Why mono
@@ -184,6 +184,41 @@ each full 1080p pass is the main GPU cost (see §9).
 - **Live apply**: every change takes effect within a frame and is saved. No restarts.
 - **No auth** (LAN only, by decision). Wi-Fi down = no dashboard, visuals unaffected.
 
+### 8.1 LAN-only access
+
+Requirement: the Pi (dashboard, SSH, everything) is reachable **only from the local
+network**, never from the internet. A home router's NAT already blocks inbound traffic
+unless something opens a port, so the Pi itself enforces this too, in layers, rather
+than relying on the router alone:
+
+1. **Firewall (nftables, installed by `install.sh`)**: drop all inbound traffic by
+   default. Allow only:
+   - TCP 80 (dashboard) and TCP 22 (SSH) from the Pi's own local subnet(s) — IPv4
+     private ranges and IPv6 link-local / unique-local addresses;
+   - UDP 5353 (mDNS, for `vis.local`) from the local link;
+   - replies to connections the Pi started (apt updates, time sync).
+   Global IPv6 addresses are **not** allowed in, since IPv6 can bypass NAT on some routers.
+2. **App-level check**: the web server independently rejects any request whose source
+   address isn't private/link-local, so a firewall mistake doesn't expose it.
+3. **No port opening**: nothing on the Pi uses UPnP/NAT-PMP to ask the router for a
+   port forward, and there are no cloud services, tunnels or remote-access agents.
+4. **mDNS stays local**: Avahi limited to the Wi-Fi interface; mDNS is link-local by
+   design and is never seen outside the network.
+5. **Browser-based attacks from inside the LAN**: because there's no password, a
+   malicious website open on someone's phone could try to send requests to `vis.local`
+   through their browser. To block that:
+   - accept only `Host` values of `vis.local` or the Pi's own local IPs (stops DNS rebinding);
+   - every state-changing request (POST/PUT/DELETE, uploads, WebSocket) must carry an
+     `Origin` matching the dashboard, and the API sends no CORS headers.
+6. **SSH**: key-only login, password login disabled, and LAN-only via the firewall.
+
+**Router side (documented in the README)**: don't add port forwards to the Pi; turning
+off UPnP on the router is recommended but not required.
+
+**Verification (milestone 6 and 10)**: from outside the network (e.g. a phone on
+cellular), confirm the Pi's public IPv4 and global IPv6 address answer nothing on any
+port; from the LAN, confirm the dashboard and SSH work; confirm a cross-origin POST is rejected.
+
 ---
 
 ## 9. Performance targets and risks
@@ -224,7 +259,11 @@ does fixed work per hop.
 
 ## 10. Hardware
 
-- **Raspberry Pi Zero 2 W** with a microSD card (16 GB+).
+- **Raspberry Pi Zero 2 W** with a microSD card (16 GB+). The original Zero W has the
+  same GPU and RAM but one slow ARMv6 core (roughly 5–8× less CPU). The graphics driver,
+  video decoder handling, audio analysis, web server and upload processing all need CPU
+  time, and on one core they'd compete with rendering and cause stutter. The Zero 2 W
+  is worth the extra ~$5.
 - **1920×1080 HDMI LCD panel** + mini-HDMI cable/adapter.
 - **I2S MEMS mic**, bought with headers pre-soldered. Good options:
   - **INMP441** module — cheapest, widely sold pre-soldered, well supported.
@@ -265,7 +304,8 @@ pi-visualizer/
 ├── third_party/          # kissfft, minimp4, stb_image, cJSON, civetweb
 ├── tests/                # DSP tests with synthetic signals, config tests
 └── deploy/
-    ├── install.sh        # packages, config.txt, systemd unit, hostname
+    ├── install.sh        # packages, config.txt, systemd unit, hostname, firewall, SSH hardening
+    ├── nftables.conf     # LAN-only firewall rules (§8.1)
     ├── vis.service
     └── deploy.sh         # rsync source to Pi, build there, restart service
 ```
@@ -298,7 +338,8 @@ maintaining a cross-compile toolchain. (Cross-compiling can be added later if bu
 4. **Audio → Bars** — live mic driving the Bars mode on the Pi.
 5. **Basic modes + palettes + config** — Oscilloscope, Radial, Spectrogram, palettes,
    config file, rotation.
-6. **Dashboard** — CivetWeb, vis.local, live apply, spectrum preview, status.
+6. **Dashboard** — CivetWeb, vis.local, live apply, spectrum preview, status,
+   LAN-only protections (§8.1) and their verification.
 7. **Image FX + uploads** — media library, thumbnails, effect stack.
 8. **Video FX** — MP4 demux, V4L2 hardware decode, dmabuf import, conversion jobs.
 9. **Extra modes** — Feedback tunnel, Particles, Slideshow FX, Lissajous, VU meters, overlay.
