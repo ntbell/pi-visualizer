@@ -66,15 +66,21 @@ All modes, effects, DSP, config and the dashboard are shared, platform-neutral C
 2. **Analysis**, ~94 times per second (2048-sample window, 512-sample hop, Hann window):
    - Real FFT via **KISS FFT** (BSD license, vendored).
    - **64 log-spaced bands** from 30 Hz to 16 kHz (configurable count).
-   - **Per-band automatic gain**: each band tracks its own recent peak, so quiet rooms
-     and loud parties both fill the screen, and treble isn't drowned out by bass.
+   - **Automatic gain, two layers**: a global reference (the loudest band's recent peak)
+     so quiet rooms and loud parties both fill the screen; plus a partial per-band boost
+     (half of a band's deficit, max 24 dB) so treble stays visible next to heavy bass
+     without flattening the spectrum's shape.
    - **Smoothing**: fast attack, slow release per band (configurable).
    - **Derived features**: bass/mid/treble energy, spectral centroid (overall
      "brightness"), spectral flux, **per-band-group onsets** (beat detection for bass,
-     mids and highs separately), and a short waveform buffer for scopes.
-3. **Hand-off**: an `AudioFrame` struct (bands[], groups, onsets, centroid, waveform) is
-   published through a lock-free double buffer. The renderer reads the latest one each
-   frame, and the bands go to shaders as a small 64×1 texture.
+     mids and highs separately, from rises in each group's mean level, with a minimum
+     level so faint spill isn't a beat), and a short waveform buffer for scopes.
+   - Default levels (noise floor −70 dBFS, full scale reachable from about −50 dBFS)
+     are starting points to calibrate with the real mic in milestone 2.
+3. **Hand-off**: an `audio_frame` struct (bands[], groups, onsets, centroid, waveform) is
+   published by the analysis thread under a mutex held only for a ~3 KB copy. The audio
+   capture → analysis path is a lock-free ring buffer. The renderer reads the latest
+   frame each draw, and the bands go to shaders as a small texture.
 
 **Silence handling**: below a noise floor the automatic gain freezes, so the display
 settles instead of amplifying hiss.
