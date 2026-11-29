@@ -56,6 +56,11 @@ void plat_present(plat_surface *surf)
     glfwGetFramebufferSize(g_win, &surf->fb_width, &surf->fb_height);
 }
 
+void plat_set_frame_interval(int vblanks)
+{
+    glfwSwapInterval(vblanks < 1 ? 1 : vblanks);
+}
+
 double plat_now(void)
 {
     return glfwGetTime();

@@ -11,6 +11,7 @@ typedef struct {
     int   hop;              /* samples between analyses */
     int   num_bands;        /* <= VIS_MAX_BANDS */
     float fmin, fmax;       /* band range, Hz */
+    float gain_db;          /* input gain applied before analysis */
 
     float attack_s;         /* band smoothing: rise time constant */
     float release_s;        /* band smoothing: fall time constant */

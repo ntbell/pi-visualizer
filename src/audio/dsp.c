@@ -17,6 +17,7 @@ struct vis_dsp {
     float *win, *in, *power;
     kiss_fft_cpx *spec;
     float power_scale;
+    float gain;                      /* linear input gain */
 
     /* band layout, in FFT-bin units */
     float lo[VIS_MAX_BANDS], hi[VIS_MAX_BANDS], center[VIS_MAX_BANDS], hz[VIS_MAX_BANDS];
@@ -99,6 +100,7 @@ vis_dsp *dsp_create(const dsp_config *cfg)
         wsum += d->win[i];
     }
     d->power_scale = (float)(4.0 / (wsum * wsum));
+    d->gain = powf(10.0f, cfg->gain_db / 20.0f);
 
     /* Log-spaced bands. */
     float bin_hz = (float)cfg->sample_rate / n;
@@ -167,11 +169,13 @@ void dsp_process(vis_dsp *d, const float *window, audio_frame *out)
     d->seq++;
 
     /* RMS of the newest hop decides silence. */
+    const float gain = d->gain;
     double acc = 0;
     float peak = 0;
     for (int i = n - c->hop; i < n; i++) {
-        acc += (double)window[i] * window[i];
-        float a = fabsf(window[i]);
+        float s = window[i] * gain;
+        acc += (double)s * s;
+        float a = fabsf(s);
         if (a > peak) peak = a;
     }
     float rms_db = 10.0f * log10f((float)(acc / c->hop) + 1e-12f);
@@ -179,7 +183,7 @@ void dsp_process(vis_dsp *d, const float *window, audio_frame *out)
 
     /* Spectrum. */
     for (int i = 0; i < n; i++)
-        d->in[i] = window[i] * d->win[i];
+        d->in[i] = window[i] * gain * d->win[i];
     kiss_fftr(d->fft, d->in, d->spec);
     for (int k = 0; k < d->nbins; k++)
         d->power[k] = (d->spec[k].r * d->spec[k].r + d->spec[k].i * d->spec[k].i) * d->power_scale;
@@ -275,7 +279,7 @@ void dsp_process(vis_dsp *d, const float *window, audio_frame *out)
     /* Waveform, normalized by a slowly decaying peak. */
     float wave_floor = 4.0f * powf(10.0f, c->noise_floor_db / 20.0f);
     d->wave_peak = fmaxf(peak, fmaxf(d->wave_peak * expf(-dt / 1.0f), wave_floor));
-    float inv = 1.0f / d->wave_peak;
+    float inv = gain / d->wave_peak;
     for (int i = 0; i < VIS_WAVE_LEN; i++)
         out->wave[i] = clampf(window[n - VIS_WAVE_LEN + i] * inv, -1.0f, 1.0f);
 

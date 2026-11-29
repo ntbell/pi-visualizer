@@ -16,12 +16,17 @@ typedef struct {
     float *window;
     pthread_t thread;
     atomic_int running;
-    pthread_mutex_t lock;       /* guards `latest`; held only for a ~3 KB copy */
+    pthread_mutex_t lock;       /* guards `latest` and `pending`; held only briefly */
     audio_frame latest;
+    dsp_config pending;
+    int has_pending;
 } vis_analyzer;
 
 int  analyzer_start(vis_analyzer *a, vis_ring *ring, const dsp_config *cfg);
 void analyzer_latest(vis_analyzer *a, audio_frame *out);
+/* Swap in new analysis settings (applied by the analysis thread). Invalid
+ * settings are ignored. fft_size and hop must stay the same. */
+void analyzer_reconfigure(vis_analyzer *a, const dsp_config *cfg);
 void analyzer_stop(vis_analyzer *a);
 
 #endif

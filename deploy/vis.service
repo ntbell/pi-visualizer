@@ -1,0 +1,36 @@
+[Unit]
+Description=vis audio visualizer
+After=sound.target network.target
+Wants=avahi-daemon.service
+
+[Service]
+User=vis
+Group=vis
+SupplementaryGroups=video render audio
+ExecStart=/usr/local/bin/vis --data /var/lib/vis
+Restart=always
+RestartSec=2
+StateDirectory=vis
+
+# Port 80 without root.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+
+# Hardening: the visualizer only needs its data folder, the GPU, the codec and the mic.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/vis
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_INET AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>vis</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="10" width="3" height="10" rx="1"/><rect x="8" y="5" width="3" height="15" rx="1"/><rect x="13" y="8" width="3" height="12" rx="1"/><rect x="18" y="3" width="3" height="17" rx="1"/></svg>
+    <span>vis</span>
+  </div>
+  <div id="status" class="status" title="Frame rate · CPU · temperature">connecting…</div>
+</header>
+<canvas id="spectrum" class="spectrum" height="80" aria-label="Live spectrum from the microphone"></canvas>
+
+<nav class="tabs" role="tablist">
+  <button role="tab" data-tab="mode" aria-selected="true">Mode</button>
+  <button role="tab" data-tab="colors">Colors</button>
+  <button role="tab" data-tab="effects">Effects</button>
+  <button role="tab" data-tab="media">Media</button>
+  <button role="tab" data-tab="overlay">Overlay</button>
+  <button role="tab" data-tab="display">Display</button>
+  <button role="tab" data-tab="audio">Audio</button>
+</nav>
+
+<main>
+  <section id="tab-mode" class="tab">
+    <div id="modes" class="cards"></div>
+    <h2 id="mode-title"></h2>
+    <div id="mode-media"></div>
+    <div id="mode-params" class="form"></div>
+  </section>
+
+  <section id="tab-colors" class="tab" hidden>
+    <div id="palettes" class="palettes"></div>
+    <div class="form">
+      <label class="row"><span>Change palette</span>
+        <select id="cycle"><option value="off">Never</option><option value="time">Over time</option><option value="beat">On bass beats</option></select>
+      </label>
+      <label class="row" id="cycle-s-row"><span>Every</span>
+        <input type="range" id="cycle_s" min="2" max="600" step="1"><output></output>
+      </label>
+    </div>
+    <h2>Custom palette</h2>
+    <div class="form">
+      <label class="row"><span>Name</span><input type="text" id="pal-name" maxlength="31" placeholder="My palette"></label>
+      <div id="pal-stops" class="stops"></div>
+      <div class="buttons">
+        <button id="pal-add" class="ghost">Add color</button>
+        <button id="pal-save">Save palette</button>
+      </div>
+      <p class="hint">2 to 8 colors, spread evenly from quiet/low to loud/high.</p>
+    </div>
+  </section>
+
+  <section id="tab-effects" class="tab" hidden>
+    <p class="hint" id="fx-hint"></p>
+    <div id="effects" class="form"></div>
+  </section>
+
+  <section id="tab-media" class="tab" hidden>
+    <label id="drop" class="drop">
+      <input type="file" id="file" multiple accept="image/*,video/*,.mkv,.webm">
+      <strong>Upload images or videos</strong>
+      <span>Tap to choose, or drop files here. Videos that aren't H.264 MP4 up to 1080p30 are converted once on the Pi.</span>
+    </label>
+    <div id="uploads"></div>
+    <div id="library" class="library"></div>
+  </section>
+
+  <section id="tab-overlay" class="tab" hidden>
+    <div class="form" id="overlay-form"></div>
+  </section>
+
+  <section id="tab-display" class="tab" hidden>
+    <div class="form" id="display-form"></div>
+  </section>
+
+  <section id="tab-audio" class="tab" hidden>
+    <div class="form" id="audio-form"></div>
+    <h2>Status</h2>
+    <dl id="status-detail" class="detail"></dl>
+  </section>
+</main>
+
+<div id="toast" class="toast" role="status" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>

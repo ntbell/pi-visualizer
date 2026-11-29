@@ -336,6 +336,14 @@ maintaining a cross-compile toolchain. (Cross-compiling can be added later if bu
 
 ## 13. Milestones
 
+**Status (2026-11-28):** all code that doesn't need the hardware is written and tested on the
+Mac (unit + integration tests, every mode rendered and checked). The Pi backends for
+milestones 3, 4 and 8 (KMS/EGL display, ALSA capture, V4L2 decode) and the install script
+are written and compile-checked against Debian arm64 headers (`make check-pi`), but have
+**not run on a Pi yet**. Remaining work is hardware bring-up, on-device fixes, and the
+performance pass. Next idea under discussion: a "Portrait" preset for couple/family photos
+(gentle effects, a face-protect area, edge spectrum, light leaks, bokeh).
+
 1. **Skeleton** — repo, Makefile, platform interface, Mac backend window with a test
    pattern; DSP module with unit tests. *(No hardware needed.)*
 2. **Hardware bring-up** — flash OS, hostname `vis`, mic overlay, verify a test recording

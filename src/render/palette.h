@@ -1,25 +1,24 @@
-/* Color schemes: a gradient of 2–8 color stops baked into a 256×1 RGB texture
- * that shaders sample with a 0..1 coordinate. */
+/* Color schemes: a gradient of 2–8 color stops, baked into a 256-entry RGB
+ * lookup table that shaders sample with a 0..1 coordinate. No GL here. */
 #ifndef VIS_PALETTE_H
 #define VIS_PALETTE_H
 
 #include <stdint.h>
 
-#include "render/gl.h"
-
 #define PALETTE_MAX_STOPS 8
 #define PALETTE_LUT_SIZE  256
+#define PALETTE_NAME_MAX  32
 
 typedef struct {
-    const char *name;
+    char name[PALETTE_NAME_MAX];
     int count;
     uint32_t stops[PALETTE_MAX_STOPS];  /* 0xRRGGBB, evenly spaced */
 } palette;
 
-const palette *palette_builtin(int index);   /* NULL past the end */
-const palette *palette_find(const char *name);
+int            palette_builtin_count(void);
+const palette *palette_builtin(int index);       /* NULL past the end */
 void           palette_bake(const palette *p, uint8_t out_rgb[PALETTE_LUT_SIZE * 3]);
-GLuint         palette_texture(const palette *p);   /* creates a GL texture */
-void           palette_update(GLuint tex, const palette *p);
+/* Blend two baked tables: out = a*(1-t) + b*t */
+void           palette_mix(const uint8_t *a, const uint8_t *b, float t, uint8_t *out);
 
 #endif

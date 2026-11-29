@@ -16,6 +16,18 @@ static void *analyzer_main(void *arg)
     struct timespec nap = { 0, nap_ns };
 
     while (atomic_load(&a->running)) {
+        pthread_mutex_lock(&a->lock);
+        if (a->has_pending) {
+            vis_dsp *nd = dsp_create(&a->pending);
+            if (nd) {
+                dsp_destroy(a->dsp);
+                a->dsp = nd;
+                a->cfg = a->pending;
+            }
+            a->has_pending = 0;
+        }
+        pthread_mutex_unlock(&a->lock);
+
         while (ring_available(a->ring) >= (size_t)hop) {
             memmove(a->window, a->window + hop, sizeof(float) * (n - hop));
             ring_read(a->ring, a->window + (n - hop), hop);
@@ -56,6 +68,16 @@ void analyzer_latest(vis_analyzer *a, audio_frame *out)
 {
     pthread_mutex_lock(&a->lock);
     *out = a->latest;
+    pthread_mutex_unlock(&a->lock);
+}
+
+void analyzer_reconfigure(vis_analyzer *a, const dsp_config *cfg)
+{
+    if (cfg->fft_size != a->cfg.fft_size || cfg->hop != a->cfg.hop)
+        return;
+    pthread_mutex_lock(&a->lock);
+    a->pending = *cfg;
+    a->has_pending = 1;
     pthread_mutex_unlock(&a->lock);
 }
 

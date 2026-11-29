@@ -1,0 +1,125 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "cJSON.h"
+#include "config/config.h"
+#include "test.h"
+
+static int patch(vis_config *c, const char *json, const char **err)
+{
+    cJSON *j = cJSON_Parse(json);
+    if (!j) { *err = "test JSON did not parse"; return -2; }
+    int rc = config_apply_json(c, j, err);
+    cJSON_Delete(j);
+    return rc;
+}
+
+static void test_defaults_valid(void)
+{
+    vis_config c;
+    config_defaults(&c);
+    CHECK(c.display.width == 1920 && c.display.height == 1080, "1080p default");
+    CHECK(c.mode == MODE_BARS, "bars default");
+    CHECK(config_find_palette(&c, c.palette.name) != NULL, "default palette exists");
+    for (int m = 0; m < MODE_COUNT; m++) {
+        CHECK(MODES[m].nparams <= MAX_MODE_PARAMS, "%s has too many params", MODES[m].id);
+        for (int p = 0; p < MODES[m].nparams; p++) {
+            const param_def *pd = &MODES[m].params[p];
+            CHECK(pd->def >= pd->min && pd->def <= pd->max, "%s.%s default in range", MODES[m].id, pd->key);
+            if (pd->type == P_ENUM) {
+                int n = 0;
+                while (pd->options[n]) n++;
+                CHECK((int)pd->max == n - 1, "%s.%s enum max matches options", MODES[m].id, pd->key);
+            }
+        }
+    }
+}
+
+static void test_roundtrip(void)
+{
+    vis_config a, b;
+    config_defaults(&a);
+    const char *err = NULL;
+    int rc = patch(&a, "{\"mode\":\"tunnel\",\"display\":{\"rotation\":90,\"area\":[0.1,0.2,0.5,0.5]},"
+                       "\"modes\":{\"bars\":{\"style\":\"mirrored\",\"gap\":0.4}},"
+                       "\"palette\":{\"custom\":[{\"name\":\"Mine\",\"stops\":[\"#ff0000\",\"#00ff00\"]}],\"name\":\"Mine\"},"
+                       "\"effects\":{\"glitch\":{\"enabled\":true,\"driver\":\"treble_beat\"}},"
+                       "\"media\":{\"slideshow\":[\"a1\",\"b2\"]},\"overlay\":{\"clock\":true,\"text\":\"hi\"}}", &err);
+    CHECK(rc == 0, "patch ok (%s)", err ? err : "");
+
+    cJSON *j = config_to_json(&a);
+    config_defaults(&b);
+    rc = config_apply_json(&b, j, &err);
+    cJSON_Delete(j);
+    CHECK(rc == 0, "reapply ok (%s)", err ? err : "");
+    CHECK(b.mode == MODE_TUNNEL, "mode");
+    CHECK(b.display.rotation == 90, "rotation");
+    CHECK(b.display.area[1] > 0.199f && b.display.area[1] < 0.201f, "area");
+    CHECK(b.mode_params[MODE_BARS][param_index(MODE_BARS, "style")] == 1, "enum param");
+    CHECK(strcmp(b.palette.name, "Mine") == 0 && b.palette.ncustom == 1, "custom palette");
+    CHECK(b.palette.custom[0].stops[1] == 0x00ff00, "palette color");
+    CHECK(b.fx[FX_GLITCH].enabled && b.fx[FX_GLITCH].driver == DRV_TREBLE_BEAT, "effect");
+    CHECK(b.media.nslideshow == 2 && strcmp(b.media.slideshow[1], "b2") == 0, "slideshow");
+    CHECK(b.overlay.clock && strcmp(b.overlay.text, "hi") == 0, "overlay");
+}
+
+static void test_validation(void)
+{
+    vis_config c, before;
+    config_defaults(&c);
+    const char *err = NULL;
+
+    before = c;
+    CHECK(patch(&c, "{\"mode\":\"nope\"}", &err) == -1, "unknown mode rejected");
+    CHECK(memcmp(&c, &before, sizeof c) == 0, "rejected patch changes nothing");
+
+    CHECK(patch(&c, "{\"display\":{\"rotation\":45}}", &err) == -1, "bad rotation");
+    CHECK(patch(&c, "{\"display\":{\"fps\":50}}", &err) == -1, "bad fps");
+    CHECK(patch(&c, "{\"palette\":{\"name\":\"Nope\"}}", &err) == -1, "unknown palette");
+    CHECK(patch(&c, "{\"palette\":{\"custom\":[{\"name\":\"Neon\",\"stops\":[\"#000000\",\"#ffffff\"]}]}}", &err) == -1,
+          "custom name clashing with built-in");
+    CHECK(patch(&c, "{\"palette\":{\"custom\":[{\"name\":\"X\",\"stops\":[\"red\",\"#ffffff\"]}]}}", &err) == -1, "bad color");
+    CHECK(patch(&c, "{\"media\":{\"video\":\"../etc/passwd\"}}", &err) == -1, "path traversal id rejected");
+    CHECK(patch(&c, "{\"effects\":{\"zoom\":{\"driver\":\"wobble\"}}}", &err) == -1, "unknown driver");
+    CHECK(patch(&c, "{\"audio\":{\"bands\":\"many\"}}", &err) == -1, "wrong type");
+    CHECK(err && strstr(err, "audio") != NULL, "error names the section (%s)", err ? err : "");
+
+    CHECK(patch(&c, "{\"audio\":{\"bands\":5000},\"modes\":{\"bars\":{\"gap\":-3}},\"whatever\":1}", &err) == 0,
+          "out-of-range clamps, unknown keys ignored");
+    CHECK(c.audio.bands == VIS_MAX_BANDS, "bands clamped to %d (got %d)", VIS_MAX_BANDS, c.audio.bands);
+    CHECK(c.mode_params[MODE_BARS][param_index(MODE_BARS, "gap")] == 0, "gap clamped to 0");
+
+    CHECK(patch(&c, "{\"overlay\":{\"text\":\"caf\\u00e9\"}}", &err) == 0, "non-ASCII text accepted");
+    CHECK(strchr(c.overlay.text, '?') != NULL, "non-ASCII replaced (%s)", c.overlay.text);
+}
+
+static void test_file(void)
+{
+    char path[] = "/tmp/vis-test-config-XXXXXX";
+    int fd = mkstemp(path);
+    close(fd);
+    unlink(path);
+
+    vis_config a, b;
+    CHECK(config_load(&a, path) == 0, "missing file loads defaults");
+    a.mode = MODE_VU;
+    CHECK(config_save(&a, path) == 0, "save");
+    CHECK(config_load(&b, path) == 0 && b.mode == MODE_VU, "load what was saved");
+
+    FILE *f = fopen(path, "w");
+    fputs("{ not json", f);
+    fclose(f);
+    CHECK(config_load(&b, path) == -1 && b.mode == MODE_BARS, "corrupt file falls back to defaults");
+    unlink(path);
+}
+
+int main(void)
+{
+    RUN(test_defaults_valid);
+    RUN(test_roundtrip);
+    RUN(test_validation);
+    RUN(test_file);
+    return TEST_SUMMARY();
+}
