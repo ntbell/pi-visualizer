@@ -52,6 +52,12 @@ void config_defaults(vis_config *c)
         c->fx[f].driver = EFFECTS[f].default_driver;
     }
 
+    c->protect.enabled = 0;
+    c->protect.area[0] = 0.3f;
+    c->protect.area[1] = 0.15f;
+    c->protect.area[2] = 0.4f;
+    c->protect.area[3] = 0.6f;
+
     c->overlay.clock_24h = 0;
     c->overlay.position = OVL_BOTTOM_RIGHT;
     c->overlay.scale = 0.06f;
@@ -361,6 +367,29 @@ static int apply_overlay(jctx *x, vis_config *c, const cJSON *o)
     return 0;
 }
 
+static int parse_rect(jctx *x, const cJSON *a, float out[4], float min_size)
+{
+    if (!cJSON_IsArray(a) || cJSON_GetArraySize(a) != 4) FAIL(x, "area must be [x, y, w, h]");
+    float v[4];
+    for (int i = 0; i < 4; i++) {
+        const cJSON *e = cJSON_GetArrayItem(a, i);
+        if (!cJSON_IsNumber(e)) FAIL(x, "area must be [x, y, w, h]");
+        v[i] = clampf((float)e->valuedouble, 0, 1);
+    }
+    if (v[0] > 1 - min_size || v[1] > 1 - min_size) FAIL(x, "area is off screen");
+    v[2] = clampf(v[2], min_size, 1 - v[0]);
+    v[3] = clampf(v[3], min_size, 1 - v[1]);
+    memcpy(out, v, sizeof v);
+    return 0;
+}
+
+static int apply_protect(jctx *x, vis_config *c, const cJSON *o)
+{
+    if (j_bool(x, o, "enabled", &c->protect.enabled)) return -1;
+    const cJSON *a = cJSON_GetObjectItemCaseSensitive(o, "area");
+    return a ? parse_rect(x, a, c->protect.area, 0.02f) : 0;
+}
+
 int config_apply_json(vis_config *c, const cJSON *j, const char **err)
 {
     static const char *bad = "settings must be a JSON object";
@@ -384,6 +413,7 @@ int config_apply_json(vis_config *c, const cJSON *j, const char **err)
     SECTION("effects", apply_effects)
     SECTION("media", apply_media)
     SECTION("overlay", apply_overlay)
+    SECTION("protect", apply_protect)
 #undef SECTION
     if ((o = cJSON_GetObjectItemCaseSensitive(j, "idle"))) {
         where = "idle";
@@ -491,6 +521,12 @@ cJSON *config_to_json(const vis_config *c)
     cJSON *ss = cJSON_AddArrayToObject(md, "slideshow");
     for (int i = 0; i < c->media.nslideshow; i++)
         cJSON_AddItemToArray(ss, cJSON_CreateString(c->media.slideshow[i]));
+
+    cJSON *pr = cJSON_AddObjectToObject(j, "protect");
+    cJSON_AddBoolToObject(pr, "enabled", c->protect.enabled);
+    cJSON *pa = cJSON_AddArrayToObject(pr, "area");
+    for (int i = 0; i < 4; i++)
+        cJSON_AddItemToArray(pa, cJSON_CreateNumber(roundf(c->protect.area[i] * 1000) / 1000));
 
     cJSON *ov = cJSON_AddObjectToObject(j, "overlay");
     cJSON_AddBoolToObject(ov, "clock", c->overlay.clock);

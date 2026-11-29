@@ -128,6 +128,18 @@ Shader effects, each with on/off, strength, and an assignable driver
 | Edge glow | Treble |
 | Hue shift | Centroid |
 | Spectrum overlay (bars or ring drawn over media) | Full spectrum |
+| Light leaks (soft colored glows drifting in from the corners) | Loudness |
+| Color glow (saturation with loudness, warm/cool tint with brightness) | Loudness |
+| Spectrum frame (bars growing inward from all four edges) | Full spectrum |
+| Bokeh (soft out-of-focus lights, popping on hi-hats) | Treble beats |
+
+**Protect area:** a rectangle drawn over the faces in the dashboard; the effects that move
+pixels (glitch, shake, RGB split, kaleidoscope, displacement, edge glow) fade out inside it,
+and bokeh avoids spawning there.
+
+**Looks (presets):** one-tap combinations of all effects — *Portrait* (gentle, made for photos
+of people, protect area on; the intended default for a couple photo), *Calm*, *Party*,
+*No effects*.
 
 Effects are merged into as few full-screen passes as possible (ideally one or two), since
 each full 1080p pass is the main GPU cost (see §9).
@@ -341,8 +353,8 @@ Mac (unit + integration tests, every mode rendered and checked). The Pi backends
 milestones 3, 4 and 8 (KMS/EGL display, ALSA capture, V4L2 decode) and the install script
 are written and compile-checked against Debian arm64 headers (`make check-pi`), but have
 **not run on a Pi yet**. Remaining work is hardware bring-up, on-device fixes, and the
-performance pass. Next idea under discussion: a "Portrait" preset for couple/family photos
-(gentle effects, a face-protect area, edge spectrum, light leaks, bokeh).
+performance pass. The Portrait look (gentle effects, face-protect area, spectrum frame,
+light leaks, bokeh) is built for the primary use: a couple photo in Image FX.
 
 1. **Skeleton** — repo, Makefile, platform interface, Mac backend window with a test
    pattern; DSP module with unit tests. *(No hardware needed.)*

@@ -155,7 +155,17 @@ static cJSON *schema_json(void)
         cJSON_AddStringToObject(e, "id", EFFECTS[f].id);
         cJSON_AddStringToObject(e, "name", EFFECTS[f].name);
         cJSON_AddStringToObject(e, "desc", EFFECTS[f].desc);
+        cJSON_AddBoolToObject(e, "distorts", EFFECTS[f].distorts);
         cJSON_AddItemToArray(fx, e);
+    }
+    cJSON *pre = cJSON_AddArrayToObject(j, "presets");
+    for (int i = 0; i < PRESET_COUNT; i++) {
+        cJSON *e = cJSON_CreateObject();
+        cJSON_AddStringToObject(e, "id", PRESETS[i].id);
+        cJSON_AddStringToObject(e, "name", PRESETS[i].name);
+        cJSON_AddStringToObject(e, "desc", PRESETS[i].desc);
+        cJSON_AddItemToObject(e, "patch", cJSON_Parse(PRESETS[i].patch));
+        cJSON_AddItemToArray(pre, e);
     }
     cJSON *dr = cJSON_AddArrayToObject(j, "drivers");
     for (int d = 0; d < DRV_COUNT; d++) {

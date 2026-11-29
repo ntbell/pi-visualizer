@@ -38,6 +38,7 @@ typedef struct {
 enum {
     FX_ZOOM, FX_RGB_SPLIT, FX_GLITCH, FX_KALEIDO, FX_DISPLACE,
     FX_SHAKE, FX_VIGNETTE, FX_EDGE_GLOW, FX_HUE, FX_OVERLAY,
+    FX_LIGHT_LEAK, FX_COLOR, FX_FRAME, FX_BOKEH,
     FX_COUNT
 };
 
@@ -54,7 +55,19 @@ typedef struct {
     int default_enabled;
     float default_strength;         /* 0..1 */
     int default_driver;
+    int distorts;                   /* moves pixels; kept out of the protect area */
 } effect_info;
+
+/* One-tap looks: a partial settings patch (JSON) applied by the dashboard. */
+typedef struct {
+    const char *id;
+    const char *name;
+    const char *desc;
+    const char *patch;
+} preset_info;
+
+#define PRESET_COUNT 4
+extern const preset_info PRESETS[PRESET_COUNT];
 
 extern const mode_info   MODES[MODE_COUNT];
 extern const effect_info EFFECTS[FX_COUNT];

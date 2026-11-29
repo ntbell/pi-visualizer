@@ -16,13 +16,27 @@ typedef struct {
     int built, failed;
     GLint src, src2, fit, fit2, mix, trans, zoom, rgb, glitch, kaleido, kangle, displace;
     GLint vignette, edge, hue, overlay, seed, shake;
+    GLint leak, color, tint, frame, protect, protect_on;
 } fx_variant;
+
+/* Bokeh: a few dozen soft discs drawn over the picture with additive blending. */
+#define BOKEH_MAX 80
+typedef struct { float x, y, vx, vy, life, max, t, size; } bokeh_dot;
 
 struct fx_renderer {
     fx_variant v[2];        /* [0] sampler2D, [1] samplerExternalOES */
     GLuint black;           /* stand-in when there is no media yet */
     float seed;
     uint32_t last_mid_onsets;
+
+    vis_prog dots;
+    GLuint dots_vbo;
+    bokeh_dot dot[BOKEH_MAX];
+    int ndots;
+    float debt;
+    uint32_t last_treble_onsets;
+    uint32_t rng;
+    float verts[BOKEH_MAX * 7];
 };
 
 static int build_variant(fx_variant *v, int external)
@@ -42,6 +56,8 @@ static int build_variant(fx_variant *v, int external)
     U(kaleido, "u_kaleido"); U(kangle, "u_kangle"); U(displace, "u_displace");
     U(vignette, "u_vignette"); U(edge, "u_edge"); U(hue, "u_hue"); U(overlay, "u_overlay");
     U(seed, "u_seed"); U(shake, "u_shake");
+    U(leak, "u_leak"); U(color, "u_color"); U(tint, "u_tint"); U(frame, "u_frame");
+    U(protect, "u_protect"); U(protect_on, "u_protect_on");
 #undef U
     v->built = 1;
     return 0;
@@ -51,10 +67,14 @@ fx_renderer *fx_create(void)
 {
     fx_renderer *fx = calloc(1, sizeof *fx);
     if (!fx) return NULL;
-    if (build_variant(&fx->v[0], 0)) {
+    if (build_variant(&fx->v[0], 0) ||
+        prog_build(&fx->dots, "bokeh", shader_particles_vert, shader_particles_frag, NULL)) {
+        prog_free(&fx->v[0].p);
         free(fx);
         return NULL;
     }
+    glGenBuffers(1, &fx->dots_vbo);
+    fx->rng = 0x2545f491u;
     static const uint8_t px[3] = { 8, 8, 12 };
     glGenTextures(1, &fx->black);
     glBindTexture(GL_TEXTURE_2D, fx->black);
@@ -70,6 +90,8 @@ void fx_destroy(fx_renderer *fx)
     if (!fx) return;
     prog_free(&fx->v[0].p);
     prog_free(&fx->v[1].p);
+    prog_free(&fx->dots);
+    glDeleteBuffers(1, &fx->dots_vbo);
     glDeleteTextures(1, &fx->black);
     free(fx);
 }
@@ -118,6 +140,98 @@ static void bind_source(int unit, const fx_source *s, GLuint fallback)
         glBindTexture(s->external ? GL_TEXTURE_EXTERNAL_OES : GL_TEXTURE_2D, s->tex);
     else
         glBindTexture(GL_TEXTURE_2D, fallback);
+}
+
+static float frnd(fx_renderer *fx)
+{
+    fx->rng ^= fx->rng << 13;
+    fx->rng ^= fx->rng >> 17;
+    fx->rng ^= fx->rng << 5;
+    return (fx->rng >> 8) / 16777216.0f;
+}
+
+/* Inside the protect rectangle (area coords, y from top)? */
+static int in_protect(const vis_config *c, float x, float y_up)
+{
+    const float *r = c->protect.area;
+    float y = 1.0f - y_up;
+    return c->protect.enabled && x > r[0] && x < r[0] + r[2] && y > r[1] && y < r[1] + r[3];
+}
+
+static void bokeh_spawn(fx_renderer *fx, const vis_config *c, float px_scale)
+{
+    if (fx->ndots >= BOKEH_MAX) return;
+    bokeh_dot *d = &fx->dot[fx->ndots];
+    for (int tries = 0; tries < 10; tries++) {      /* prefer spots off the faces */
+        d->x = frnd(fx);
+        d->y = frnd(fx);
+        if (!in_protect(c, d->x, d->y)) break;
+    }
+    d->vx = (frnd(fx) - 0.5f) * 0.02f;
+    d->vy = 0.01f + 0.03f * frnd(fx);
+    d->max = d->life = 3.0f + 3.0f * frnd(fx);
+    d->t = frnd(fx);
+    d->size = (24.0f + 60.0f * frnd(fx)) * px_scale;
+    fx->ndots++;
+}
+
+static void bokeh_draw(fx_renderer *fx, render_ctx *rc, float strength, float drive)
+{
+    float px_scale = (float)rc->fb_h / 1080.0f;
+    const audio_frame *f = rc->af;
+    /* A gentle steady trickle that grows with loudness, plus a few on each hi-hat. */
+    fx->debt += rc->dt * strength * 5.0f * (0.3f + f->level);
+    if (f->onsets[VIS_GROUP_TREBLE] != fx->last_treble_onsets)
+        fx->debt += strength * (1.0f + 3.0f * drive) * 1.5f;
+    fx->last_treble_onsets = f->onsets[VIS_GROUP_TREBLE];
+    while (fx->debt >= 1.0f) {
+        bokeh_spawn(fx, rc->cfg, px_scale);
+        fx->debt -= 1.0f;
+    }
+    if (fx->debt > 10) fx->debt = 10;
+
+    float *v = fx->verts;
+    int n = 0;
+    for (int i = 0; i < fx->ndots;) {
+        bokeh_dot *d = &fx->dot[i];
+        d->life -= rc->dt;
+        d->x += d->vx * rc->dt;
+        d->y += d->vy * rc->dt;
+        if (d->life <= 0) {
+            *d = fx->dot[--fx->ndots];
+            continue;
+        }
+        float age = 1.0f - d->life / d->max;
+        float a = sinf(age * 3.14159265f) * 0.3f * (0.6f + 0.6f * f->group[VIS_GROUP_TREBLE]);
+        int li = (int)(d->t * 255.0f);
+        v[0] = d->x; v[1] = d->y;
+        v[2] = rc->lut[li * 3] / 255.0f; v[3] = rc->lut[li * 3 + 1] / 255.0f; v[4] = rc->lut[li * 3 + 2] / 255.0f;
+        v[5] = a;
+        v[6] = d->size * (1.0f + 0.25f * f->pulse[VIS_GROUP_TREBLE]);
+        v += 7;
+        n++;
+        i++;
+    }
+    if (n == 0) return;
+    rc_use(rc, &fx->dots);
+#ifdef __APPLE__
+    glEnable(0x8642);   /* GL_VERTEX_PROGRAM_POINT_SIZE (desktop GL only) */
+    glEnable(0x8861);   /* GL_POINT_SPRITE */
+#endif
+    glBindBuffer(GL_ARRAY_BUFFER, fx->dots_vbo);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(sizeof(float) * 7 * n), fx->verts, GL_STREAM_DRAW);
+    glEnableVertexAttribArray(0);
+    glEnableVertexAttribArray(1);
+    glEnableVertexAttribArray(2);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 7 * sizeof(float), (void *)0);
+    glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 7 * sizeof(float), (void *)(2 * sizeof(float)));
+    glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, 7 * sizeof(float), (void *)(6 * sizeof(float)));
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+    glDrawArrays(GL_POINTS, 0, n);
+    glDisable(GL_BLEND);
+    glDisableVertexAttribArray(1);
+    glDisableVertexAttribArray(2);
 }
 
 void fx_draw(fx_renderer *fx, render_ctx *rc, const fx_source *a, const fx_source *b,
@@ -174,5 +288,17 @@ void fx_draw(fx_renderer *fx, render_ctx *rc, const fx_source *a, const fx_sourc
     glUniform1f(v->overlay, c->fx[FX_OVERLAY].enabled ? c->fx[FX_OVERLAY].strength : 0.0f);
     glUniform1f(v->seed, fx->seed);
     glUniform2f(v->shake, shx, shy);
+    glUniform1f(v->leak, amt[FX_LIGHT_LEAK] * 0.9f);
+    glUniform1f(v->color, amt[FX_COLOR]);
+    glUniform1f(v->tint, c->fx[FX_COLOR].enabled ? c->fx[FX_COLOR].strength * 0.8f : 0.0f);
+    glUniform1f(v->frame, amt[FX_FRAME]);
+    const float *pr = c->protect.area;   /* x, y from top, w, h -> x0, y0, x1, y1 with y up */
+    glUniform4f(v->protect, pr[0], 1.0f - pr[1] - pr[3], pr[0] + pr[2], 1.0f - pr[1]);
+    glUniform1f(v->protect_on, c->protect.enabled ? 1.0f : 0.0f);
     quad_draw();
+
+    if (c->fx[FX_BOKEH].enabled)
+        bokeh_draw(fx, rc, c->fx[FX_BOKEH].strength, driver_value(f, c->fx[FX_BOKEH].driver));
+    else
+        fx->ndots = 0;
 }

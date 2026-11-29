@@ -1,3 +1,4 @@
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -115,11 +116,49 @@ static void test_file(void)
     unlink(path);
 }
 
+static void test_presets_and_protect(void)
+{
+    vis_config c;
+    config_defaults(&c);
+    for (int i = 0; i < PRESET_COUNT; i++) {
+        cJSON *j = cJSON_Parse(PRESETS[i].patch);
+        CHECK(j != NULL, "preset %s is valid JSON", PRESETS[i].id);
+        const cJSON *fx = cJSON_GetObjectItem(j, "effects");
+        for (int f = 0; f < FX_COUNT; f++)
+            CHECK(cJSON_GetObjectItem(fx, EFFECTS[f].id) != NULL, "preset %s sets %s", PRESETS[i].id, EFFECTS[f].id);
+        const char *err = NULL;
+        CHECK(config_apply_json(&c, j, &err) == 0, "preset %s applies (%s)", PRESETS[i].id, err ? err : "");
+        cJSON_Delete(j);
+    }
+    /* Portrait: nothing that distorts is on, and faces are protected. */
+    config_defaults(&c);
+    cJSON *j = cJSON_Parse(PRESETS[0].patch);
+    const char *err = NULL;
+    config_apply_json(&c, j, &err);
+    cJSON_Delete(j);
+    CHECK(strcmp(PRESETS[0].id, "portrait") == 0, "first preset is portrait");
+    for (int f = 0; f < FX_COUNT; f++)
+        CHECK(!(EFFECTS[f].distorts && c.fx[f].enabled), "portrait leaves %s off", EFFECTS[f].id);
+    CHECK(c.protect.enabled, "portrait protects faces");
+    CHECK(c.fx[FX_BOKEH].enabled && c.fx[FX_LIGHT_LEAK].enabled && c.fx[FX_FRAME].enabled, "portrait extras on");
+
+    CHECK(patch(&c, "{\"protect\":{\"area\":[0.8,0.1,0.5,0.5]}}", &err) == 0, "protect area accepted");
+    CHECK(c.protect.area[0] + c.protect.area[2] <= 1.0001f, "protect width clamped to the screen");
+    CHECK(patch(&c, "{\"protect\":{\"area\":[0.1,0.2]}}", &err) == -1, "bad protect area rejected");
+    cJSON *out = config_to_json(&c);
+    vis_config d;
+    config_defaults(&d);
+    CHECK(config_apply_json(&d, out, &err) == 0 && d.protect.enabled && fabsf(d.protect.area[0] - 0.8f) < 0.001f,
+          "protect round-trips");
+    cJSON_Delete(out);
+}
+
 int main(void)
 {
     RUN(test_defaults_valid);
     RUN(test_roundtrip);
     RUN(test_validation);
     RUN(test_file);
+    RUN(test_presets_and_protect);
     return TEST_SUMMARY();
 }

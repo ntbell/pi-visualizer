@@ -110,6 +110,18 @@ progress { width: 100%; height: 6px; accent-color: var(--accent-2); }
 .picker span { display: block; font-size: 11px; padding: 4px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .empty { color: var(--muted); font-size: 13px; padding: 10px 0; }
 
+.presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 4px 0 8px; }
+.preset { text-align: left; border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius); padding: 10px 12px; cursor: pointer; }
+.preset b { display: block; font-size: 14px; }
+.preset span { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.preset:active { border-color: var(--accent); }
+
+.protect-stage { position: relative; margin-top: 10px; width: 100%; max-height: 60vh; border-radius: var(--radius); background: var(--panel-2) center / cover no-repeat; overflow: hidden; touch-action: none; cursor: crosshair; display: flex; align-items: center; justify-content: center; }
+.protect-stage.off { opacity: .45; cursor: default; }
+.protect-stage.off .protect-rect { display: none; }
+.protect-rect { position: absolute; border: 2px dashed #fff; background: rgba(139,123,255,.18); border-radius: 8px; cursor: move; box-shadow: 0 0 0 9999px rgba(0,0,0,.35); }
+.protect-rect span { position: absolute; top: 4px; left: 6px; font-size: 11px; color: #fff; text-shadow: 0 1px 2px #000; }
+
 .detail { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; background: var(--panel); border-radius: var(--radius); padding: 12px 14px; margin: 0; font-size: 13px; }
 .detail dt { color: var(--muted); }
 .detail dd { margin: 0; font-variant-numeric: tabular-nums; }

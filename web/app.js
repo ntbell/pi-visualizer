@@ -140,6 +140,101 @@ function renderModeDetail() {
     return slider(p.label, vals[p.key], p.min, p.max, p.step, set);
   }));
   renderModeMedia(m);
+  renderPortraitTools(m);
+}
+
+// ------------------------------------------------- presets and protect area --
+
+function presetButtons() {
+  return h('div', { class: 'presets' }, S.schema.presets.map(p =>
+    h('button', {
+      class: 'preset', title: p.desc,
+      onclick: () => {
+        patch(p.patch, true);
+        renderEffects();
+        renderModeDetail();
+        toast(`${p.name} look applied`);
+      },
+    }, h('b', {}, p.name), h('span', {}, p.desc))));
+}
+
+function previewMediaId(m) {
+  if (m.media === 'video') return S.config.media.video;
+  if (m.media === 'image') return S.config.media.image;
+  if (m.media === 'slideshow') return S.config.media.slideshow[0] || '';
+  return '';
+}
+
+function renderPortraitTools(m) {
+  const box = $('#mode-portrait');
+  box.replaceChildren();
+  if (!m.effects) return;
+  box.append(h('h2', {}, 'Looks'), presetButtons());
+
+  const pr = S.config.protect;
+  box.append(h('h2', {}, 'Keep faces clear'));
+  const form = h('div', { class: 'form' });
+  form.append(toggle('Protect an area', pr.enabled, v => { patch({ protect: { enabled: v } }, true); renderPortraitTools(m); },
+    'Distorting effects (glitch, shake, RGB split, kaleidoscope, displacement, edge glow) stay out of the box. Drag on the picture to draw it.'));
+  box.append(form);
+
+  const d = S.config.display;
+  const rot = d.rotation === 90 || d.rotation === 270;
+  const sw = rot ? d.height : d.width, sh = rot ? d.width : d.height;
+  const aspect = (sw * d.area[2]) / (sh * d.area[3]);
+  const id = previewMediaId(m);
+  const fit = S.config.modes[m.id] && S.config.modes[m.id].fit === 'contain' ? 'contain' : 'cover';
+  const stage = h('div', { class: 'protect-stage' + (pr.enabled ? '' : ' off') });
+  stage.style.aspectRatio = String(aspect);
+  if (id) stage.style.backgroundImage = `url(/api/media/${id}/thumb)`;
+  stage.style.backgroundSize = fit;
+  if (!id) stage.append(h('div', { class: 'empty' }, 'Choose a picture above to see it here.'));
+  const rect = h('div', { class: 'protect-rect' }, h('span', {}, 'faces'));
+  stage.append(rect);
+  box.append(stage);
+
+  let area = [...pr.area];
+  const place = () => {
+    rect.style.left = area[0] * 100 + '%';
+    rect.style.top = area[1] * 100 + '%';
+    rect.style.width = area[2] * 100 + '%';
+    rect.style.height = area[3] * 100 + '%';
+  };
+  place();
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const pos = e => {
+    const r = stage.getBoundingClientRect();
+    return [clamp((e.clientX - r.left) / r.width, 0, 1), clamp((e.clientY - r.top) / r.height, 0, 1)];
+  };
+  let drag = null;
+  stage.addEventListener('pointerdown', e => {
+    if (!S.config.protect.enabled) return;
+    const [x, y] = pos(e);
+    const inside = x > area[0] && x < area[0] + area[2] && y > area[1] && y < area[1] + area[3];
+    drag = inside ? { mode: 'move', dx: x - area[0], dy: y - area[1] } : { mode: 'draw', x0: x, y0: y };
+    stage.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  stage.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const [x, y] = pos(e);
+    if (drag.mode === 'move') {
+      area[0] = clamp(x - drag.dx, 0, 1 - area[2]);
+      area[1] = clamp(y - drag.dy, 0, 1 - area[3]);
+    } else {
+      area = [Math.min(x, drag.x0), Math.min(y, drag.y0), Math.max(0.03, Math.abs(x - drag.x0)), Math.max(0.03, Math.abs(y - drag.y0))];
+      area[2] = Math.min(area[2], 1 - area[0]);
+      area[3] = Math.min(area[3], 1 - area[1]);
+    }
+    place();
+  });
+  const end = () => {
+    if (!drag) return;
+    drag = null;
+    patch({ protect: { area: area.map(v => Math.round(v * 1000) / 1000) } }, true);
+  };
+  stage.addEventListener('pointerup', end);
+  stage.addEventListener('pointercancel', end);
 }
 
 function readyMedia(kind) { return S.media.filter(it => it.kind === kind && it.status === 'ready'); }
@@ -260,6 +355,7 @@ function renderEffects() {
     ? 'Each effect follows the part of the sound you choose. Strength sets how far it goes.'
     : `Effects apply to Video FX, Image FX and Slideshow FX. The current mode (${m.name}) doesn't use them.`;
   const drivers = S.schema.drivers.map(d => [d.id, d.name]);
+  $('#fx-presets').replaceChildren(presetButtons());
   $('#effects').replaceChildren(...S.schema.effects.map(e => {
     const v = S.config.effects[e.id];
     const row = h('div', { class: 'fx' + (v.enabled ? '' : ' off') });
@@ -271,7 +367,8 @@ function renderEffects() {
     const drv = h('select', { 'aria-label': 'Follows' }, drivers.map(([id, name]) => h('option', { value: id }, name)));
     drv.value = v.driver;
     drv.addEventListener('change', () => patch({ effects: { [e.id]: { driver: drv.value } } }, true));
-    row.append(h('div', { class: 'fx-head' }, h('b', {}, e.name, h('small', {}, e.desc)), sw),
+    const note = e.distorts && S.config.protect.enabled ? ' · kept off the protected area' : '';
+    row.append(h('div', { class: 'fx-head' }, h('b', {}, e.name, h('small', {}, e.desc + note)), sw),
                h('div', { class: 'fx-body' }, strength, drv));
     return row;
   }));

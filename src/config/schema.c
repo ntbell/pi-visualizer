@@ -98,16 +98,72 @@ const mode_info MODES[MODE_COUNT] = {
 };
 
 const effect_info EFFECTS[FX_COUNT] = {
-    [FX_ZOOM] = { "zoom", "Zoom pulse", "Pushes in on the beat", 1, 0.5f, DRV_BASS_BEAT },
-    [FX_RGB_SPLIT] = { "rgb_split", "RGB split", "Separates color channels", 1, 0.4f, DRV_TREBLE },
-    [FX_GLITCH] = { "glitch", "Glitch slices", "Shifts horizontal slices", 0, 0.5f, DRV_MID_BEAT },
-    [FX_KALEIDO] = { "kaleidoscope", "Kaleidoscope", "Mirrored segments that turn", 0, 0.5f, DRV_MID },
-    [FX_DISPLACE] = { "displace", "Spectrum displacement", "Rows bend with their band's level", 0, 0.4f, DRV_SPECTRUM },
-    [FX_SHAKE] = { "shake", "Shake", "Camera shake", 0, 0.3f, DRV_BASS_BEAT },
-    [FX_VIGNETTE] = { "vignette", "Vignette pulse", "Dark edges that breathe", 1, 0.5f, DRV_BASS },
-    [FX_EDGE_GLOW] = { "edge_glow", "Edge glow", "Outlines light up", 0, 0.5f, DRV_TREBLE },
-    [FX_HUE] = { "hue", "Hue shift", "Colors rotate", 0, 0.3f, DRV_CENTROID },
-    [FX_OVERLAY] = { "overlay", "Spectrum overlay", "Bars drawn over the picture", 1, 0.5f, DRV_SPECTRUM },
+    [FX_ZOOM] = { "zoom", "Zoom pulse", "Pushes in on the beat", 1, 0.5f, DRV_BASS_BEAT, 0 },
+    [FX_RGB_SPLIT] = { "rgb_split", "RGB split", "Separates color channels", 1, 0.4f, DRV_TREBLE, 1 },
+    [FX_GLITCH] = { "glitch", "Glitch slices", "Shifts horizontal slices", 0, 0.5f, DRV_MID_BEAT, 1 },
+    [FX_KALEIDO] = { "kaleidoscope", "Kaleidoscope", "Mirrored segments that turn", 0, 0.5f, DRV_MID, 1 },
+    [FX_DISPLACE] = { "displace", "Spectrum displacement", "Rows bend with their band's level", 0, 0.4f, DRV_SPECTRUM, 1 },
+    [FX_SHAKE] = { "shake", "Shake", "Camera shake", 0, 0.3f, DRV_BASS_BEAT, 1 },
+    [FX_VIGNETTE] = { "vignette", "Vignette pulse", "Dark edges that breathe", 1, 0.5f, DRV_BASS, 0 },
+    [FX_EDGE_GLOW] = { "edge_glow", "Edge glow", "Outlines light up", 0, 0.5f, DRV_TREBLE, 1 },
+    [FX_HUE] = { "hue", "Hue shift", "Colors rotate", 0, 0.3f, DRV_CENTROID, 0 },
+    [FX_OVERLAY] = { "overlay", "Spectrum overlay", "Bars drawn over the picture", 1, 0.5f, DRV_SPECTRUM, 0 },
+    [FX_LIGHT_LEAK] = { "light_leak", "Light leaks", "Soft colored light drifting in from the corners", 0, 0.5f, DRV_LEVEL, 0 },
+    [FX_COLOR] = { "color", "Color glow", "Richer color when it's loud, warmer or cooler with the music", 0, 0.4f, DRV_LEVEL, 0 },
+    [FX_FRAME] = { "frame", "Spectrum frame", "The spectrum around the edges, away from the subject", 0, 0.5f, DRV_SPECTRUM, 0 },
+    [FX_BOKEH] = { "bokeh", "Bokeh", "Out-of-focus lights that drift and pop on the hi-hats", 0, 0.5f, DRV_TREBLE_BEAT, 0 },
+};
+
+/* Every effect is listed in each preset so applying one gives a predictable look. */
+const preset_info PRESETS[PRESET_COUNT] = {
+    { "portrait", "Portrait", "Gentle, made for photos of people: faces stay untouched",
+      "{\"effects\":{"
+      "\"zoom\":{\"enabled\":true,\"strength\":0.22,\"driver\":\"bass_beat\"},"
+      "\"rgb_split\":{\"enabled\":false},\"glitch\":{\"enabled\":false},\"kaleidoscope\":{\"enabled\":false},"
+      "\"displace\":{\"enabled\":false},\"shake\":{\"enabled\":false},"
+      "\"vignette\":{\"enabled\":true,\"strength\":0.45,\"driver\":\"bass\"},"
+      "\"edge_glow\":{\"enabled\":false},\"hue\":{\"enabled\":false},\"overlay\":{\"enabled\":false},"
+      "\"light_leak\":{\"enabled\":true,\"strength\":0.5,\"driver\":\"level\"},"
+      "\"color\":{\"enabled\":true,\"strength\":0.4,\"driver\":\"level\"},"
+      "\"frame\":{\"enabled\":true,\"strength\":0.35,\"driver\":\"spectrum\"},"
+      "\"bokeh\":{\"enabled\":true,\"strength\":0.5,\"driver\":\"treble_beat\"}},"
+      "\"protect\":{\"enabled\":true},\"modes\":{\"image\":{\"drift\":0.3}}}" },
+    { "calm", "Calm", "Barely-there movement for quiet listening",
+      "{\"effects\":{"
+      "\"zoom\":{\"enabled\":true,\"strength\":0.12,\"driver\":\"bass_beat\"},"
+      "\"rgb_split\":{\"enabled\":false},\"glitch\":{\"enabled\":false},\"kaleidoscope\":{\"enabled\":false},"
+      "\"displace\":{\"enabled\":false},\"shake\":{\"enabled\":false},"
+      "\"vignette\":{\"enabled\":true,\"strength\":0.3,\"driver\":\"bass\"},"
+      "\"edge_glow\":{\"enabled\":false},\"hue\":{\"enabled\":false},\"overlay\":{\"enabled\":false},"
+      "\"light_leak\":{\"enabled\":true,\"strength\":0.35,\"driver\":\"level\"},"
+      "\"color\":{\"enabled\":true,\"strength\":0.25,\"driver\":\"level\"},"
+      "\"frame\":{\"enabled\":true,\"strength\":0.3,\"driver\":\"spectrum\"},"
+      "\"bokeh\":{\"enabled\":true,\"strength\":0.25,\"driver\":\"treble_beat\"}},"
+      "\"protect\":{\"enabled\":true}}" },
+    { "party", "Party", "Everything bold, distortion included",
+      "{\"effects\":{"
+      "\"zoom\":{\"enabled\":true,\"strength\":0.6,\"driver\":\"bass_beat\"},"
+      "\"rgb_split\":{\"enabled\":true,\"strength\":0.5,\"driver\":\"treble\"},"
+      "\"glitch\":{\"enabled\":true,\"strength\":0.5,\"driver\":\"mid_beat\"},"
+      "\"kaleidoscope\":{\"enabled\":false},"
+      "\"displace\":{\"enabled\":true,\"strength\":0.4,\"driver\":\"spectrum\"},"
+      "\"shake\":{\"enabled\":true,\"strength\":0.4,\"driver\":\"bass_beat\"},"
+      "\"vignette\":{\"enabled\":true,\"strength\":0.5,\"driver\":\"bass\"},"
+      "\"edge_glow\":{\"enabled\":true,\"strength\":0.4,\"driver\":\"treble\"},"
+      "\"hue\":{\"enabled\":true,\"strength\":0.3,\"driver\":\"centroid\"},"
+      "\"overlay\":{\"enabled\":true,\"strength\":0.6,\"driver\":\"spectrum\"},"
+      "\"light_leak\":{\"enabled\":true,\"strength\":0.4,\"driver\":\"level\"},"
+      "\"color\":{\"enabled\":true,\"strength\":0.5,\"driver\":\"level\"},"
+      "\"frame\":{\"enabled\":true,\"strength\":0.6,\"driver\":\"spectrum\"},"
+      "\"bokeh\":{\"enabled\":true,\"strength\":0.4,\"driver\":\"treble_beat\"}},"
+      "\"protect\":{\"enabled\":false}}" },
+    { "clean", "No effects", "Just the picture",
+      "{\"effects\":{"
+      "\"zoom\":{\"enabled\":false},\"rgb_split\":{\"enabled\":false},\"glitch\":{\"enabled\":false},"
+      "\"kaleidoscope\":{\"enabled\":false},\"displace\":{\"enabled\":false},\"shake\":{\"enabled\":false},"
+      "\"vignette\":{\"enabled\":false},\"edge_glow\":{\"enabled\":false},\"hue\":{\"enabled\":false},"
+      "\"overlay\":{\"enabled\":false},\"light_leak\":{\"enabled\":false},\"color\":{\"enabled\":false},"
+      "\"frame\":{\"enabled\":false},\"bokeh\":{\"enabled\":false}}}" },
 };
 
 const char *const DRIVER_IDS[DRV_COUNT + 1] = {

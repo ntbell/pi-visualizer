@@ -16,6 +16,10 @@ OS headers but has **not yet run on a Pi**. See [PLAN.md](PLAN.md) for the plan 
 - **Audio-driven effects** on photos and video: zoom pulse, RGB split, glitch, kaleidoscope,
   spectrum displacement, shake, vignette, edge glow, hue shift, spectrum overlay. Each effect
   follows a chosen part of the sound (bass, mids, treble, beats, loudness, brightness).
+  Gentler ones made for photos of people: light leaks, color glow, a spectrum frame around
+  the edges, and floating bokeh.
+- **Looks**: Portrait (made for a couple or family photo), Calm, Party, No effects. A
+  **protect area** drawn over the faces keeps the distorting effects off them.
 - **Color palettes**: 8 built in, custom palettes, optional cycling over time or on beats
 - **Overlay** clock and text; rotation, mirroring and visualizer area; idle dimming
 - **Dashboard** on the local network only: live spectrum, uploads (videos converted on the

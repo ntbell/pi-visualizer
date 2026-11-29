@@ -61,6 +61,10 @@ typedef struct {
         int nslideshow;
     } media;
     struct {
+        int enabled;
+        float area[4];          /* x, y (from top-left), w, h as fractions of the mode's area */
+    } protect;                  /* distorting effects stay out of this rectangle (faces) */
+    struct {
         int clock, clock_24h;
         char text[96];
         int position;           /* OVL_* */
