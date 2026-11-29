@@ -1,0 +1,35 @@
+name: build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pi:
+    name: ARM64 Linux (Pi build + tests)
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies (same packages as deploy/install.sh)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config \
+            libdrm-dev libgbm-dev libegl-dev libgles-dev libasound2-dev ffmpeg curl
+      - name: Build the Pi binary
+        run: make pi -j"$(nproc)"
+      - name: Check it links against the Pi libraries
+        run: ldd build/vis | grep -E 'libdrm|libgbm|libEGL|libGLESv2|libasound'
+      - name: Run tests
+        run: make test
+
+  mac:
+    name: macOS (dev build + tests)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: brew install glfw ffmpeg
+      - name: Build the Mac dev binary
+        run: make mac -j"$(sysctl -n hw.ncpu)"
+      - name: Run tests
+        run: make test

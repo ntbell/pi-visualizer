@@ -315,14 +315,30 @@ static int process_video(media_lib *m, media_item *it, const char *src, const ch
         it->duration = info.duration;
     } else {
         double dur = probe_duration(m, it, src);
-        char *argv[] = {
-            "ffmpeg", "-nostdin", "-y", "-i", (char *)src, "-an",
-            "-vf", "scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,fps=30,format=yuv420p",
-            "-c:v", (char *)VIDEO_ENCODER, "-b:v", "8M",
-            "-movflags", "+faststart", "-progress", "pipe:1", "-nostats", tmp, NULL,
-        };
-        if (run_tool(m, argv, dur, it, NULL, 0) != 0) {
-            unlink(tmp);
+        /* Hardware encoder first; software (libx264) if it refuses the file or is
+         * missing. VIS_VIDEO_ENCODER overrides the first choice. */
+        const char *env = getenv("VIS_VIDEO_ENCODER");
+        const char *encoders[] = { env && *env ? env : VIDEO_ENCODER, "libx264" };
+        int ok = 0;
+        for (int e = 0; e < 2 && !ok; e++) {
+            if (e == 1 && strcmp(encoders[0], encoders[1]) == 0) break;
+            char *argv[] = {
+                "ffmpeg", "-nostdin", "-y", "-i", (char *)src, "-an",
+                "-vf", "scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,fps=30,format=yuv420p",
+                "-c:v", (char *)encoders[e], "-b:v", "8M",
+                "-movflags", "+faststart", "-progress", "pipe:1", "-nostats", tmp, NULL,
+            };
+            ok = run_tool(m, argv, dur, it, NULL, 0) == 0;
+            if (!ok) {
+                unlink(tmp);
+                fprintf(stderr, "media: %s: encoder %s failed%s\n", it->id, encoders[e], e == 0 ? ", trying libx264" : "");
+                pthread_mutex_lock(&m->lock);
+                int canceled = m->cancel_active;
+                pthread_mutex_unlock(&m->lock);
+                if (canceled) break;
+            }
+        }
+        if (!ok) {
             snprintf(it->error, sizeof it->error, "conversion failed (unsupported or damaged video?)");
             return -1;
         }
